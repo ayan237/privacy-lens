@@ -1,0 +1,132 @@
+name: Build and Release PrivacyLens
+
+on:
+  push:
+    tags:
+      - 'v*'  # Trigger on version tags like v1.0.0
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        
+    - name: Install Tesseract OCR
+      run: |
+        choco install tesseract
+        
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+        
+    - name: Build executable
+      run: |
+        python build_executable.py
+        
+    - name: Upload Windows executable
+      uses: actions/upload-artifact@v3
+      with:
+        name: PrivacyLens-Windows
+        path: dist/PrivacyLens.exe
+
+  build-macos:
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        
+    - name: Install Tesseract OCR
+      run: |
+        brew install tesseract
+        
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+        
+    - name: Build executable
+      run: |
+        python build_executable.py
+        
+    - name: Upload macOS executable
+      uses: actions/upload-artifact@v3
+      with:
+        name: PrivacyLens-macOS
+        path: dist/PrivacyLens
+
+  create-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Download Windows executable
+      uses: actions/download-artifact@v3
+      with:
+        name: PrivacyLens-Windows
+        path: ./windows/
+        
+    - name: Download macOS executable
+      uses: actions/download-artifact@v3
+      with:
+        name: PrivacyLens-macOS
+        path: ./macos/
+        
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: |
+          windows/PrivacyLens.exe
+          macos/PrivacyLens
+        body: |
+          ## 🔒 PrivacyLens Release
+          
+          **AI-Powered Document & Screenshot Sanitizer**
+          
+          ### ✨ Features:
+          - 🎯 Automatic face detection and blurring
+          - 📝 OCR text extraction and PII detection
+          - 🔍 Detects SSN, credit cards, emails, phone numbers
+          - 🖼️ Interactive preview with selective redaction
+          - 🗑️ Automatic EXIF metadata removal
+          
+          ### 📥 Download:
+          - **Windows**: Download `PrivacyLens.exe`
+          - **macOS**: Download `PrivacyLens`
+          
+          ### 🚀 Usage:
+          1. Download the appropriate file for your OS
+          2. Run the executable
+          3. Load an image using "📁 Open Image"
+          4. Click "🔍 Run All Detections"
+          5. Review and toggle detections in the panel
+          6. Export clean image with "💾 Export Clean Image"
+          
+          ### 📋 Requirements:
+          - **Windows**: No additional setup required
+          - **macOS**: May need to allow app in Security & Privacy settings
+          
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
