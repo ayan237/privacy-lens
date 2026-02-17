@@ -1,0 +1,1745 @@
+================================================================================
+                        PRODUCT REQUIREMENTS DOCUMENT
+                                PRIVACYLENS
+                   AI-Powered Document & Screenshot Sanitizer
+================================================================================
+
+VERSION: 1.0
+DATE: February 16, 2026
+PROJECT TYPE: Desktop Application (Python-based)
+TIMELINE: 15 days MVP
+TARGET: Solo developer with ML/Python experience
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+1.1 EXECUTIVE SUMMARY
+PrivacyLens is a desktop application that automatically detects and redacts 
+sensitive information (PII) from screenshots, images, and documents before 
+sharing. It uses computer vision and NLP to identify faces, text-based PII 
+(SSNs, credit cards, emails, etc.), and other sensitive information, then 
+allows users to review and redact before exporting sanitized versions.
+
+1.2 PROBLEM STATEMENT
+Users frequently share screenshots and documents containing:
+- Personal faces (facial recognition risk)
+- Social Security Numbers
+- Credit card information
+- Email addresses and phone numbers
+- Physical addresses
+- Names and personal identifiers
+- Confidential business information visible in backgrounds
+
+Manually redacting this information is time-consuming and error-prone. Users 
+often miss sensitive data, leading to privacy breaches.
+
+1.3 SOLUTION
+An intelligent desktop tool that:
+- Automatically scans uploaded images/documents
+- Detects 12+ types of PII using AI
+- Provides interactive review interface
+- Applies professional redaction (blur/blackout)
+- Removes metadata (EXIF data)
+- Exports clean, shareable files
+
+1.4 SUCCESS METRICS
+- 95%+ recall for face detection
+- 90%+ recall for text-based PII
+- <5 seconds processing time for typical screenshot
+- <2% false positive rate on common UI elements
+- User satisfaction with redaction quality
+
+
+================================================================================
+2. CORE FEATURES & SPECIFICATIONS
+================================================================================
+
+2.1 FEATURE LIST (PRIORITY ORDERED)
+
+MVP FEATURES (Days 1-15):
+[P0] Face detection and blur redaction
+[P0] OCR text extraction
+[P0] PII detection (SSN, credit cards, emails, phone numbers)
+[P0] Interactive review interface
+[P0] Black-box text redaction
+[P0] Image file export (PNG, JPG)
+[P0] EXIF metadata removal
+[P1] Named entity recognition (names, addresses)
+[P1] Batch processing (multiple files)
+[P1] Before/after comparison view
+[P1] Undo/redo functionality
+[P1] Custom redaction areas (manual drawing)
+
+ADVANCED FEATURES (Post-MVP):
+[P2] PDF support (view and edit)
+[P2] Video redaction (frame-by-frame)
+[P2] Smart inpainting (replace redacted areas)
+[P2] Policy templates (presets for different use cases)
+[P2] Cloud integration (auto-sanitize before upload)
+[P2] Screenshot capture built-in
+
+
+2.2 DETAILED FEATURE SPECIFICATIONS
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.1: FACE DETECTION & REDACTION
+--------------------------------------------------------------------------------
+
+Description: Detect all human faces in images and apply blur or pixelation
+
+Technical Requirements:
+- Use MTCNN or MediaPipe for face detection
+- Detect faces at multiple scales and angles
+- Minimum detectable face size: 20x20 pixels
+- Handle partial faces (profile views, occlusions)
+- Bounding box with 10% padding around detected face
+
+Redaction Options:
+- Gaussian blur (sigma: 21-51, user adjustable)
+- Pixelation (block size: 10-30px)
+- Black box overlay
+- Emoji overlay (optional fun feature)
+
+User Controls:
+- Toggle individual faces on/off
+- Adjust blur intensity slider
+- Choose redaction style per face
+- Expand/shrink bounding box manually
+
+Edge Cases:
+- Multiple overlapping faces → separate boxes
+- Faces in mirrors/reflections → detect and mark
+- Printed photos of faces → detect as faces
+- Cartoon/drawing faces → option to include/exclude
+- Very small faces (<20px) → flag for manual review
+
+Performance:
+- Process 1920x1080 image in <2 seconds
+- Support images up to 8K resolution
+- Batch process 50 images in <2 minutes
+
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.2: OCR TEXT EXTRACTION
+--------------------------------------------------------------------------------
+
+Description: Extract all readable text from images for PII analysis
+
+Technical Requirements:
+- Use EasyOCR or Tesseract OCR
+- Support 10+ languages (English priority)
+- Detect text orientation and rotation
+- Handle handwriting (basic support)
+- Extract text with bounding box coordinates
+
+Text Detection Scenarios:
+- Printed documents (high accuracy required)
+- Screenshots of digital text (websites, apps)
+- Handwritten notes (moderate accuracy)
+- Text in photos (signs, whiteboards)
+- Curved/distorted text (basic support)
+
+Output Format:
+{
+  "text": "extracted string",
+  "bbox": [x1, y1, x2, y2],
+  "confidence": 0.95,
+  "language": "en"
+}
+
+Quality Thresholds:
+- Minimum confidence score: 0.60 (flag lower for review)
+- Maximum processing time: 5 seconds per image
+- Auto-rotate text if detected at angle
+
+Preprocessing:
+- Convert to grayscale for OCR
+- Adaptive thresholding for low contrast
+- Deskew if text is tilted
+- Enhance resolution for small text
+
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.3: PII DETECTION (TEXT-BASED)
+--------------------------------------------------------------------------------
+
+Description: Identify sensitive personal information in extracted text
+
+PII CATEGORIES TO DETECT:
+
+1. Social Security Numbers (SSN)
+   - Pattern: XXX-XX-XXXX or XXXXXXXXX
+   - Regex: \b\d{3}-?\d{2}-?\d{4}\b
+   - Validation: Check valid SSN ranges (avoid false positives)
+
+2. Credit Card Numbers
+   - Patterns: 15-16 digit sequences
+   - Support: Visa, Mastercard, Amex, Discover
+   - Validation: Luhn algorithm check
+   - Regex: \b(?:\d{4}[-\s]?){3}\d{4}\b
+
+3. Email Addresses
+   - Regex: \b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b
+   - Validation: Basic format check
+   - Exclude: Generic emails (info@, support@) - make optional
+
+4. Phone Numbers
+   - US Format: (XXX) XXX-XXXX, XXX-XXX-XXXX, XXXXXXXXXX
+   - International: +X XXX XXX XXXX
+   - Regex: \b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b
+
+5. Dates of Birth
+   - Patterns: MM/DD/YYYY, MM-DD-YYYY, Month DD, YYYY
+   - Age range validation: 0-120 years
+
+6. Physical Addresses
+   - Use NER (spaCy) to detect location entities
+   - Pattern: Street number + street name + city + state + ZIP
+   - Include: PO Boxes
+
+7. Names (Person)
+   - Use NER to detect PERSON entities
+   - Validation: Cross-reference with common name databases
+   - Exclude: Product names, company names (context-aware)
+
+8. IP Addresses
+   - IPv4: XXX.XXX.XXX.XXX
+   - IPv6: Support basic format
+
+9. Driver's License Numbers
+   - State-specific patterns (US)
+   - Fallback: Alphanumeric 8-15 characters
+
+10. Passport Numbers
+    - Pattern: Alphanumeric 6-9 characters
+    - Country-specific formats
+
+11. Bank Account Numbers
+    - Pattern: 8-17 digit sequences
+    - IBAN support (basic)
+
+12. Medical IDs / Insurance Numbers
+    - Variable patterns by provider
+    - Generic: 9-12 alphanumeric
+
+Detection Pipeline:
+1. Extract text via OCR
+2. Run regex patterns for structured PII
+3. Run NER model for unstructured PII (names, addresses)
+4. Cross-validate detections (avoid false positives)
+5. Assign confidence scores (0.0-1.0)
+6. Flag low-confidence detections for manual review
+
+NLP Model:
+- Use spaCy (en_core_web_lg) for NER
+- Custom training on synthetic PII dataset (optional enhancement)
+- Entity types: PERSON, GPE, LOC, ORG, DATE
+
+False Positive Reduction:
+- Context checking (e.g., "123-45-6789" in a math problem)
+- Whitelist common UI text ("Sign In", "Submit", "Cancel")
+- User feedback loop (learn from corrections)
+
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.4: INTERACTIVE REVIEW INTERFACE
+--------------------------------------------------------------------------------
+
+Description: Allow users to review, modify, and approve detections before export
+
+UI Layout:
+┌─────────────────────────────────────────────────────────────┐
+│  [PrivacyLens]                          [Settings] [Help]   │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌─────────────────────┐    ┌──────────────────────────┐   │
+│  │                     │    │  Detection Summary        │   │
+│  │                     │    │  ✓ 3 Faces                │   │
+│  │   IMAGE PREVIEW     │    │  ✓ 5 Text PII Items       │   │
+│  │   (with overlays)   │    │  ⚠ 2 Needs Review         │   │
+│  │                     │    │                           │   │
+│  │                     │    │  [Select All] [Clear All] │   │
+│  └─────────────────────┘    └──────────────────────────┘   │
+│                                                              │
+│  Detection List:                                             │
+│  ☑ Face #1 - Top left (Blur)           [Adjust] [Remove]    │
+│  ☑ Face #2 - Center (Blur)             [Adjust] [Remove]    │
+│  ☑ SSN: XXX-XX-6789                    [Blackout] [Keep]    │
+│  ☑ Email: john@example.com             [Blackout] [Keep]    │
+│  ☐ Phone: (555) 123-4567 (Low conf.)   [Blackout] [Keep]    │
+│                                                              │
+│  [< Add Manual Redaction >]                                  │
+│                                                              │
+│  [Cancel]  [Preview]  [Export Clean Image]                  │
+└─────────────────────────────────────────────────────────────┘
+
+Features:
+1. Image Canvas
+   - Display original image
+   - Overlay detection bounding boxes (color-coded)
+   - Color scheme:
+     * Green: Faces (detected, will redact)
+     * Red: High-confidence PII (will redact)
+     * Yellow: Low-confidence PII (needs review)
+     * Blue: Manual redactions
+   - Click bounding box to select/deselect
+   - Zoom in/out (mouse wheel)
+   - Pan (click + drag)
+
+2. Detection List Panel
+   - Checkbox to enable/disable each detection
+   - Show detection type and preview text
+   - Confidence score indicator
+   - Quick action buttons (Adjust, Remove, Change Style)
+   - Filter: Show All / Faces Only / Text Only / Flagged
+
+3. Preview Toggle
+   - Switch between Original / Redacted view
+   - Keyboard shortcut: Spacebar
+   - Slider for side-by-side comparison
+
+4. Manual Redaction Tool
+   - Drawing modes: Rectangle, Ellipse, Freeform
+   - Click "Add Manual Redaction" → draw on canvas
+   - Adjustable after creation
+   - Redaction style: Blur, Blackout, Pixelate
+
+5. Batch Review (Multiple Files)
+   - Thumbnail strip at bottom
+   - Click thumbnail to switch images
+   - Apply same settings to all (optional)
+   - Progress indicator
+
+Interactions:
+- Click detection → highlight on image and in list
+- Double-click detection → edit mode (adjust bbox, change style)
+- Right-click → context menu (Keep, Redact, Adjust, Delete)
+- Keyboard shortcuts:
+  * Space: Toggle preview
+  * Delete: Remove selected detection
+  * Ctrl+Z: Undo
+  * Ctrl+Y: Redo
+  * Ctrl+A: Select all detections
+  * Enter: Export
+
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.5: REDACTION RENDERING
+--------------------------------------------------------------------------------
+
+Description: Apply chosen redaction styles to create sanitized output
+
+Redaction Styles:
+
+1. GAUSSIAN BLUR
+   - Apply cv2.GaussianBlur to region
+   - Default sigma: 31 (user adjustable: 21-51)
+   - Feather edges (3px) for natural look
+   - Preserve original colors (blurred)
+
+2. BLACK BOX
+   - Fill region with solid black (#000000)
+   - No transparency
+   - Sharp edges (professional look)
+   - Option for white box (#FFFFFF)
+
+3. PIXELATION
+   - Downscale region by factor (default 10x)
+   - Upscale back to original size (nearest neighbor)
+   - Block size user adjustable (5-30px)
+
+4. CUSTOM COLOR BOX
+   - User selects color from picker
+   - Solid fill, no transparency
+   - Use case: Match document style
+
+Implementation:
+- Process each redaction in order (layer stacking)
+- Create copy of original image (preserve original)
+- Apply redactions to copy
+- Use OpenCV for efficient rendering
+- Handle overlapping redactions (last applied wins)
+
+Quality Requirements:
+- No artifacts at redaction boundaries
+- Maintain image quality outside redacted areas
+- Support alpha channel (PNG transparency)
+- Preserve aspect ratio
+- No metadata leakage in redacted areas
+
+
+--------------------------------------------------------------------------------
+FEATURE 2.2.6: METADATA REMOVAL
+--------------------------------------------------------------------------------
+
+Description: Strip EXIF and other metadata from exported images
+
+Metadata to Remove:
+- GPS coordinates (location)
+- Camera make and model
+- Date/time taken
+- Device identifiers
+- Software used
+- Author/copyright info
+- Embedded thumbnails
+- Color profiles (optional - preserve for quality)
+
+Implementation:
+- Use Pillow (PIL) to read/write images
+- On export, create new image without copying metadata
+- Option to preserve specific fields (user choice)
+- Verify removal with exiftool validation
+
+Settings:
+- [x] Remove GPS data
+- [x] Remove camera info
+- [x] Remove date/time
+- [ ] Remove color profile (may affect colors)
+- [x] Remove all other metadata
+
+
+================================================================================
+3. TECHNICAL ARCHITECTURE
+================================================================================
+
+3.1 SYSTEM ARCHITECTURE DIAGRAM
+
+┌──────────────────────────────────────────────────────────────┐
+│                        USER INTERFACE                        │
+│              (PyQt6 or Tkinter Desktop App)                  │
+└────────────────────────┬─────────────────────────────────────┘
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────────┐
+│                   APPLICATION LAYER                          │
+│  ┌────────────┐  ┌─────────────┐  ┌────────────────┐        │
+│  │  File      │  │  Redaction  │  │  Export        │        │
+│  │  Manager   │  │  Controller │  │  Manager       │        │
+│  └────────────┘  └─────────────┘  └────────────────┘        │
+└────────────────────────┬─────────────────────────────────────┘
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────────┐
+│                   DETECTION ENGINE                           │
+│  ┌──────────────┐  ┌──────────────┐  ┌─────────────┐        │
+│  │ Face         │  │ OCR          │  │ PII         │        │
+│  │ Detector     │  │ Engine       │  │ Detector    │        │
+│  │ (MTCNN)      │  │ (EasyOCR)    │  │ (spaCy+Regex)│       │
+│  └──────────────┘  └──────────────┘  └─────────────┘        │
+└────────────────────────┬─────────────────────────────────────┘
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────────┐
+│                   DATA LAYER                                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌─────────────┐        │
+│  │ Image        │  │ Detection    │  │ Settings    │        │
+│  │ Storage      │  │ Cache        │  │ Store       │        │
+│  └──────────────┘  └──────────────┘  └─────────────┘        │
+└──────────────────────────────────────────────────────────────┘
+
+
+3.2 COMPONENT BREAKDOWN
+
+Component: File Manager
+- Responsibilities: Load, validate, and organize input files
+- Methods:
+  * load_image(filepath) → Image object
+  * validate_format(filepath) → bool
+  * batch_load(directory) → List[Image]
+  * get_image_info(filepath) → dict (dimensions, format, size)
+
+Component: Face Detector
+- Responsibilities: Detect faces using ML model
+- Dependencies: facenet-pytorch (MTCNN) or mediapipe
+- Methods:
+  * detect_faces(image) → List[BoundingBox]
+  * set_confidence_threshold(float)
+  * detect_batch(images) → List[List[BoundingBox]]
+
+Component: OCR Engine
+- Responsibilities: Extract text from images
+- Dependencies: easyocr or pytesseract
+- Methods:
+  * extract_text(image) → List[TextDetection]
+  * set_languages(List[str])
+  * extract_with_boxes(image) → List[TextBox]
+
+Component: PII Detector
+- Responsibilities: Identify sensitive information in text
+- Dependencies: spacy, re (regex)
+- Methods:
+  * detect_pii(text) → List[PIIMatch]
+  * add_custom_pattern(pattern_name, regex)
+  * validate_detection(pii_match) → bool
+
+Component: Redaction Controller
+- Responsibilities: Apply redaction to images
+- Dependencies: OpenCV (cv2), Pillow
+- Methods:
+  * apply_blur(image, bbox, sigma)
+  * apply_blackout(image, bbox, color)
+  * apply_pixelation(image, bbox, block_size)
+  * apply_all_redactions(image, redactions) → Image
+
+Component: Export Manager
+- Responsibilities: Save sanitized images, remove metadata
+- Dependencies: Pillow, piexif
+- Methods:
+  * export_image(image, filepath, format)
+  * remove_metadata(image) → Image
+  * batch_export(images, directory)
+
+
+3.3 DATA MODELS
+
+Detection (Base Class):
+{
+  "id": "uuid",
+  "type": "face|text|manual",
+  "bbox": {
+    "x1": int,
+    "y1": int, 
+    "x2": int,
+    "y2": int
+  },
+  "confidence": float (0.0-1.0),
+  "enabled": bool (default: true),
+  "redaction_style": "blur|blackout|pixelate|none",
+  "metadata": dict (type-specific data)
+}
+
+FaceDetection (extends Detection):
+{
+  ...Detection fields,
+  "type": "face",
+  "metadata": {
+    "landmarks": List[tuple],  // eye, nose, mouth positions
+    "face_size": int,  // area in pixels
+    "blur_sigma": int (default: 31)
+  }
+}
+
+TextDetection (extends Detection):
+{
+  ...Detection fields,
+  "type": "text",
+  "text": str,
+  "language": str,
+  "metadata": {
+    "ocr_confidence": float,
+    "pii_type": str|null,  // "ssn", "email", "phone", etc.
+    "masked_preview": str  // "XXX-XX-6789"
+  }
+}
+
+ManualDetection (extends Detection):
+{
+  ...Detection fields,
+  "type": "manual",
+  "shape": "rectangle|ellipse|polygon",
+  "metadata": {
+    "user_note": str,
+    "created_at": timestamp
+  }
+}
+
+ImageDocument:
+{
+  "id": "uuid",
+  "filepath": str,
+  "filename": str,
+  "format": str,  // "PNG", "JPG", etc.
+  "dimensions": {"width": int, "height": int},
+  "file_size": int (bytes),
+  "detections": List[Detection],
+  "has_metadata": bool,
+  "processing_status": "pending|processing|complete|error",
+  "error_message": str|null
+}
+
+AppSettings:
+{
+  "default_redaction_style": str,
+  "face_detection_confidence": float,
+  "ocr_languages": List[str],
+  "pii_types_enabled": List[str],
+  "auto_remove_metadata": bool,
+  "export_format": str,
+  "export_quality": int (0-100),
+  "ui_theme": "light|dark"
+}
+
+
+3.4 TECHNOLOGY STACK
+
+Programming Language:
+- Python 3.9+
+
+GUI Framework:
+- PyQt6 (recommended) or Tkinter
+- Rationale: Cross-platform, mature, good documentation
+
+Core ML/CV Libraries:
+- OpenCV (cv2): 4.8+  // Image processing, redaction rendering
+- facenet-pytorch: 2.5+  // MTCNN face detection
+  OR mediapipe: 0.10+  // Alternative face detection
+- easyocr: 1.7+  // Text extraction
+  OR pytesseract: 0.3+  // Alternative OCR
+- spaCy: 3.7+  // NER for names, addresses
+- Pillow (PIL): 10.0+  // Image I/O, metadata handling
+
+Data Processing:
+- NumPy: 1.24+  // Numerical operations
+- pandas: 2.0+  // Data manipulation (optional)
+
+Utilities:
+- piexif: 1.1+  // EXIF metadata removal
+- python-magic: 0.4+  // File type detection
+- tqdm: 4.65+  // Progress bars
+
+Development/Testing:
+- pytest: 7.4+  // Unit testing
+- black: 23.0+  // Code formatting
+- pylint: 2.17+  // Linting
+
+
+3.5 FILE STRUCTURE
+
+privacylens/
+│
+├── app/
+│   ├── __init__.py
+│   ├── main.py                 # Application entry point
+│   ├── gui/
+│   │   ├── __init__.py
+│   │   ├── main_window.py      # Main UI window
+│   │   ├── image_canvas.py     # Image display widget
+│   │   ├── detection_panel.py  # Detection list sidebar
+│   │   ├── settings_dialog.py  # Settings UI
+│   │   └── dialogs.py          # Misc dialogs (export, about, etc.)
+│   │
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── file_manager.py     # File I/O operations
+│   │   ├── detection_engine.py # Main detection coordinator
+│   │   ├── face_detector.py    # Face detection logic
+│   │   ├── ocr_engine.py       # Text extraction
+│   │   ├── pii_detector.py     # PII identification
+│   │   └── redactor.py         # Redaction rendering
+│   │
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── detection.py        # Detection data classes
+│   │   ├── image_document.py   # Image document model
+│   │   └── settings.py         # App settings model
+│   │
+│   └── utils/
+│       ├── __init__.py
+│       ├── image_utils.py      # Image helper functions
+│       ├── metadata.py         # EXIF removal utilities
+│       ├── validators.py       # Input validation
+│       └── constants.py        # App constants, regex patterns
+│
+├── tests/
+│   ├── __init__.py
+│   ├── test_face_detection.py
+│   ├── test_ocr.py
+│   ├── test_pii_detection.py
+│   ├── test_redaction.py
+│   └── fixtures/              # Test images and data
+│
+├── resources/
+│   ├── icons/                 # App icons
+│   ├── styles/                # Qt stylesheets
+│   └── samples/               # Sample images for testing
+│
+├── docs/
+│   ├── USER_GUIDE.md
+│   ├── ARCHITECTURE.md
+│   └── API_REFERENCE.md
+│
+├── requirements.txt           # Python dependencies
+├── setup.py                   # Package setup
+├── README.md                  # Project overview
+├── LICENSE
+└── .gitignore
+
+
+================================================================================
+4. USER INTERFACE SPECIFICATIONS
+================================================================================
+
+4.1 MAIN WINDOW LAYOUT
+
+Window Properties:
+- Title: "PrivacyLens - AI-Powered Document Sanitizer"
+- Default size: 1400x900 pixels
+- Minimum size: 1024x768 pixels
+- Resizable: Yes
+- Position: Center screen on launch
+
+Menu Bar:
+File
+  ├── Open Image(s)... (Ctrl+O)
+  ├── Open Folder... (Ctrl+Shift+O)
+  ├── Export Clean Image (Ctrl+E)
+  ├── Export All (Ctrl+Shift+E)
+  ├── Recent Files ▶
+  │   └── (Last 5 files)
+  ├── ──────────
+  └── Exit (Ctrl+Q)
+
+Edit
+  ├── Undo (Ctrl+Z)
+  ├── Redo (Ctrl+Y)
+  ├── ──────────
+  ├── Select All Detections (Ctrl+A)
+  ├── Deselect All (Ctrl+D)
+  ├── ──────────
+  └── Preferences... (Ctrl+,)
+
+View
+  ├── Zoom In (Ctrl++)
+  ├── Zoom Out (Ctrl+-)
+  ├── Fit to Window (Ctrl+0)
+  ├── ──────────
+  ├── Show Detection Boxes (toggle)
+  ├── Show Preview (toggle, Space)
+  └── Toggle Full Screen (F11)
+
+Detections
+  ├── Run Face Detection (F5)
+  ├── Run Text Extraction (F6)
+  ├── Run PII Detection (F7)
+  ├── Run All Detections (F8)
+  ├── ──────────
+  └── Add Manual Redaction (M)
+
+Help
+  ├── User Guide (F1)
+  ├── About PrivacyLens
+  └── Report Issue
+
+
+4.2 TOOLBAR (Top of window, below menu bar)
+
+Buttons (left to right):
+[📁 Open] [💾 Export] [↶ Undo] [↷ Redo] | [🔍 Zoom In] [🔍 Zoom Out] [⬜ Fit] | [▶ Detect All] [👁 Preview]
+
+Each button has tooltip on hover.
+
+
+4.3 MAIN CONTENT AREA (Split view)
+
+Left Side (70% width): Image Canvas
+- Display original image with detection overlays
+- Background: Checkerboard pattern for transparency
+- Zoom controls (mouse wheel or pinch gesture)
+- Pan with click+drag when zoomed
+- Bounding boxes drawn over image:
+  * Green: Faces
+  * Red: High-confidence PII
+  * Yellow: Low-confidence PII (review needed)
+  * Blue: Manual redactions
+  * Selected: Thicker border + corner handles
+- Crosshair cursor when drawing manual redaction
+
+Right Side (30% width): Detection Panel
+┌─────────────────────────────┐
+│ Detection Summary           │
+│ ✓ 3 Faces                   │
+│ ✓ 5 Text Items              │
+│ ⚠ 2 Need Review             │
+│                             │
+│ [Select All] [Clear All]    │
+├─────────────────────────────┤
+│ Filter: [All ▼]             │
+├─────────────────────────────┤
+│ Detection List              │
+│ ┌─────────────────────────┐ │
+│ │☑ 👤 Face #1             │ │
+│ │  Top-left               │ │
+│ │  [Blur ▼] [✎]          │ │
+│ │                         │ │
+│ │☑ 👤 Face #2             │ │
+│ │  Center                 │ │
+│ │  [Blur ▼] [✎]          │ │
+│ │                         │ │
+│ │☑ 🔒 SSN: XXX-XX-6789    │ │
+│ │  Confidence: 99%        │ │
+│ │  [Blackout ▼] [✎]      │ │
+│ │                         │ │
+│ │☑ 📧 Email: john@...     │ │
+│ │  Confidence: 95%        │ │
+│ │  [Blackout ▼] [✎]      │ │
+│ │                         │ │
+│ │☐ 📞 Phone: (555)...     │ │
+│ │  ⚠ Confidence: 72%      │ │
+│ │  [Review] [✎]          │ │
+│ └─────────────────────────┘ │
+│        (scrollable)         │
+│                             │
+│ [+ Add Manual Redaction]    │
+└─────────────────────────────┘
+
+Bottom Bar (Below split view):
+- Batch mode: Thumbnail strip of loaded images
+- Click thumbnail to switch
+- Current file indicator
+- Total files: "3 of 10 images processed"
+
+
+4.4 STATUS BAR (Bottom of window)
+
+Left: Status messages
+- "Ready"
+- "Processing image... 45%"
+- "3 faces detected, 5 PII items found"
+
+Center: Processing progress bar (when active)
+
+Right: Image info
+- "1920x1080 px | PNG | 2.4 MB"
+
+
+4.5 DIALOGS
+
+Export Dialog:
+┌─────────────────────────────────────┐
+│ Export Clean Image                  │
+├─────────────────────────────────────┤
+│ Filename: [screenshot_clean.png  ]  │
+│ Format: [PNG ▼] Quality: [95    ]  │
+│                                     │
+│ Options:                            │
+│ ☑ Remove EXIF metadata              │
+│ ☐ Preserve color profile            │
+│ ☑ Overwrite original (⚠ Careful!)  │
+│                                     │
+│        [Cancel]  [Export]           │
+└─────────────────────────────────────┘
+
+Settings Dialog (Multi-tab):
+Tab 1: Detection
+- Face detection confidence threshold: [Slider: 0.5-0.99]
+- OCR languages: [☑ English ☑ Spanish ☐ French ...]
+- Enable PII types: [☑ SSN ☑ Credit Card ☑ Email ...]
+
+Tab 2: Redaction
+- Default style: [Blur ▼]
+- Blur intensity: [Slider: 21-51]
+- Pixelation block size: [Slider: 5-30]
+
+Tab 3: Export
+- Default format: [PNG ▼]
+- JPEG quality: [Slider: 70-100]
+- Auto-remove metadata: [Yes ▼]
+- Export folder: [Browse...]
+
+Tab 4: Advanced
+- GPU acceleration: [☑ Enable if available]
+- Cache detections: [☑ Enable]
+- Max image size: [8000] px
+
+First-Run Setup Wizard:
+- Welcome screen
+- Download language models (spaCy)
+- Quick settings (detection sensitivity)
+- Sample image test
+
+
+4.6 KEYBOARD SHORTCUTS REFERENCE
+
+File Operations:
+Ctrl+O       Open Image(s)
+Ctrl+Shift+O Open Folder
+Ctrl+E       Export Clean Image
+Ctrl+S       Quick Export (same name + "_clean")
+
+Editing:
+Ctrl+Z       Undo
+Ctrl+Y       Redo
+Ctrl+A       Select All Detections
+Ctrl+D       Deselect All
+Delete       Remove Selected Detection
+M            Add Manual Redaction
+
+View:
+Ctrl++       Zoom In
+Ctrl+-       Zoom Out
+Ctrl+0       Fit to Window
+Space        Toggle Preview (original/redacted)
+F11          Full Screen
+
+Detection:
+F5           Run Face Detection
+F6           Run Text Extraction  
+F7           Run PII Detection
+F8           Run All Detections
+
+Navigation (Batch Mode):
+→ or N       Next Image
+← or P       Previous Image
+Home         First Image
+End          Last Image
+
+
+================================================================================
+5. IMPLEMENTATION GUIDE (15-DAY PLAN)
+================================================================================
+
+DAYS 1-3: FACE DETECTION & REDACTION
+────────────────────────────────────
+
+Day 1: Environment Setup
+□ Create project directory structure
+□ Set up virtual environment: python -m venv venv
+□ Install core dependencies: pip install opencv-python facenet-pytorch pillow numpy
+□ Test installations with simple image load/display
+□ Create main.py entry point
+□ Set up version control (git init)
+
+Day 2: Face Detection Implementation
+□ Create app/core/face_detector.py
+□ Implement FaceDetector class using MTCNN
+□ Methods:
+  - __init__(confidence_threshold=0.9)
+  - detect_faces(image_array) → List[BoundingBox]
+  - _postprocess_detections(raw_boxes) → filter overlaps
+□ Test on sample images (selfies, group photos, screenshots)
+□ Handle edge cases: no faces, very small faces, partial faces
+□ Create app/models/detection.py with Detection base class
+
+Day 3: Blur Redaction
+□ Create app/core/redactor.py
+□ Implement Redactor class
+□ Methods:
+  - apply_gaussian_blur(image, bbox, sigma=31)
+  - _expand_bbox(bbox, padding_percent=10)
+  - _feather_edges(blurred_region, edge_width=3)
+□ Test blur on detected faces
+□ Experiment with sigma values for best results
+□ Create simple CLI tool to test: python -m app.core.redactor test.jpg
+
+
+DAYS 4-6: OCR & TEXT REDACTION
+───────────────────────────────
+
+Day 4: OCR Integration
+□ Install: pip install easyocr
+□ Create app/core/ocr_engine.py
+□ Implement OCREngine class
+□ Methods:
+  - __init__(languages=['en'])
+  - extract_text(image) → List[TextDetection]
+  - _preprocess_image(image) → grayscale, denoise
+□ Test on screenshots, documents, photos with text
+□ Measure accuracy on various text types
+□ Handle rotation/skew (auto-deskew implementation)
+
+Day 5: Text Bounding Box Detection
+□ Enhance OCREngine to return bounding boxes
+□ extract_text_with_boxes(image) → List[TextBox]
+□ Each TextBox contains:
+  - text: str
+  - bbox: (x1, y1, x2, y2)
+  - confidence: float
+  - language: str
+□ Filter low-confidence detections (< 0.6)
+□ Handle multi-line text blocks
+□ Test on complex layouts (forms, multi-column documents)
+
+Day 6: Black-box Text Redaction
+□ Add to Redactor class:
+  - apply_blackout(image, bbox, color=(0,0,0))
+  - apply_colored_box(image, bbox, color_rgb)
+□ Implement sharp vs feathered edges (user option)
+□ Test on various text sizes
+□ Ensure no text bleeding at edges
+□ Create before/after comparison utility
+
+
+DAYS 7-9: PII DETECTION (NLP)
+──────────────────────────────
+
+Day 7: Regex-based PII Detection
+□ Create app/core/pii_detector.py
+□ Create app/utils/constants.py with regex patterns
+□ Implement PIIDetector class
+□ Regex patterns for:
+  - SSN: r'\b\d{3}-?\d{2}-?\d{4}\b'
+  - Credit Card: r'\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b'
+  - Email: r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
+  - Phone: r'\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b'
+  - IP Address: r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b'
+□ Methods:
+  - detect_pii(text) → List[PIIMatch]
+  - validate_ssn(match) → bool (check valid ranges)
+  - validate_credit_card(match) → bool (Luhn algorithm)
+□ Test on sample documents with known PII
+
+Day 8: NER-based PII Detection
+□ Install: pip install spacy && python -m spacy download en_core_web_lg
+□ Integrate spaCy NER
+□ Detect: PERSON, GPE (location), ORG, DATE
+□ Methods:
+  - detect_names(text) → List[str]
+  - detect_addresses(text) → List[str]
+  - _combine_multi_word_entities()
+□ Combine regex + NER results
+□ Assign confidence scores based on detection method
+□ Handle false positives (e.g., "Washington" as city vs person)
+
+Day 9: PII Validation & Filtering
+□ Implement validation logic:
+  - Luhn algorithm for credit cards
+  - SSN range validation (avoid 000-XX-XXXX, etc.)
+  - Email format validation (basic SMTP check)
+  - Phone number length/format validation
+□ Create whitelist for common false positives:
+  - UI text: "Sign In", "Submit", "Email:", etc.
+  - Sequential numbers that aren't SSN
+□ Add confidence scoring:
+  - Regex match + validation = 0.95
+  - NER match = 0.80
+  - Regex match without validation = 0.70
+□ Flag low-confidence detections for review
+
+
+DAYS 10-12: GUI DEVELOPMENT
+────────────────────────────
+
+Day 10: Basic Window & Image Display
+□ Install PyQt6: pip install PyQt6
+□ Create app/gui/main_window.py
+□ Implement MainWindow class (QMainWindow)
+□ Create menu bar with File, Edit, View, Help
+□ Create app/gui/image_canvas.py
+□ Implement ImageCanvas widget (QLabel or QGraphicsView)
+□ Features:
+  - Load and display image
+  - Zoom in/out (QWheelEvent)
+  - Pan (QMouseEvent drag)
+  - Fit to window
+□ Test with various image sizes and formats
+
+Day 11: Detection Panel UI
+□ Create app/gui/detection_panel.py
+□ Implement DetectionPanel widget (QWidget)
+□ Components:
+  - Summary labels (QLabel)
+  - Filter combo box (QComboBox)
+  - Detection list (QListWidget with custom items)
+  - Action buttons (QPushButton)
+□ Create custom list item widget:
+  - Checkbox to enable/disable
+  - Icon based on detection type
+  - Text label (truncated if long)
+  - Confidence indicator (progress bar or star rating)
+  - Dropdown for redaction style
+  - Edit button
+□ Connect signals:
+  - Checkbox toggled → update detection enabled state
+  - Item clicked → highlight on canvas
+  - Redaction style changed → update detection
+□ Implement Select All / Clear All functionality
+
+Day 12: Integration & Interactivity
+□ Create app/gui/main.py to orchestrate
+□ Wire up components:
+  - Menu actions → File operations
+  - Canvas clicks → Select detection
+  - Detection panel selections → Highlight on canvas
+□ Implement drawing detection overlays on canvas:
+  - Use QPainter to draw bounding boxes
+  - Color-coded by type and confidence
+  - Highlight selected detection
+□ Add preview toggle (show original vs redacted)
+□ Implement undo/redo using QUndoStack
+□ Add status bar with messages and progress bar
+□ Test full workflow: Load → Detect → Review → Redact → Preview
+
+
+DAYS 13-15: POLISH & EXPORT
+────────────────────────────
+
+Day 13: Export Functionality
+□ Create app/core/file_manager.py
+□ Implement export logic:
+  - Save redacted image to file
+  - Support PNG, JPG formats
+  - Quality settings for JPEG
+□ Metadata removal:
+  - Use piexif or Pillow to strip EXIF
+  - Remove GPS, camera, software data
+  - Option to preserve color profile
+□ Create Export Dialog (QDialog):
+  - Filename input
+  - Format selection
+  - Quality slider (for JPEG)
+  - Metadata removal options
+□ Implement batch export (all loaded images)
+□ Add quick export shortcut (Ctrl+S)
+
+Day 14: Settings & Configuration
+□ Create app/gui/settings_dialog.py
+□ Multi-tab settings dialog (QTabWidget):
+  - Detection tab: confidence thresholds, languages, PII types
+  - Redaction tab: default style, blur/pixelate settings
+  - Export tab: format, quality, metadata, output folder
+  - Advanced tab: GPU, caching, max image size
+□ Persist settings:
+  - Use QSettings or JSON config file
+  - Load on app start
+  - Apply to detection engines
+□ Create first-run wizard:
+  - Welcome screen
+  - Download spaCy model if missing
+  - Run sample detection on test image
+□ Add Help → User Guide (open markdown in dialog or browser)
+
+Day 15: Testing, Bug Fixes, Documentation
+□ Create test suite (tests/ directory)
+□ Unit tests:
+  - test_face_detection.py: Test on 10+ sample images
+  - test_ocr.py: Test on various text types
+  - test_pii_detection.py: Test each PII type
+  - test_redaction.py: Verify redaction quality
+□ Integration tests:
+  - Full workflow test (load → detect → redact → export)
+  - Batch processing test
+  - Settings persistence test
+□ Manual testing checklist:
+  - [ ] Load various image formats (PNG, JPG, BMP, TIFF)
+  - [ ] Detect faces in different conditions (lighting, angles)
+  - [ ] OCR on clear and blurry text
+  - [ ] Detect all 12 PII types accurately
+  - [ ] Apply all redaction styles correctly
+  - [ ] Export with/without metadata
+  - [ ] Undo/redo works correctly
+  - [ ] Batch mode handles 50+ images
+  - [ ] App doesn't crash on invalid inputs
+  - [ ] UI is responsive during processing
+□ Fix critical bugs
+□ Write README.md:
+  - Installation instructions
+  - Usage guide with screenshots
+  - Feature list
+  - Known limitations
+  - Contribution guidelines
+□ Create demo video or GIF showing full workflow
+□ Prepare for deployment:
+  - Create requirements.txt: pip freeze > requirements.txt
+  - Setup script (setup.py or pyproject.toml)
+  - Optional: Build executable with PyInstaller
+
+
+================================================================================
+6. ERROR HANDLING & EDGE CASES
+================================================================================
+
+6.1 INPUT VALIDATION
+
+File Loading:
+- Unsupported format → Show error dialog: "Format not supported. Please use PNG, JPG, BMP, or TIFF."
+- Corrupted file → "Unable to load image. File may be corrupted."
+- File too large (>50MB) → "Image size exceeds limit. Please use images under 50MB."
+- No read permission → "Cannot access file. Check file permissions."
+
+Image Processing:
+- Image dimensions >8000px → Downscale with warning: "Large image detected. Resizing for processing."
+- Grayscale image → Handle correctly (don't assume RGB)
+- Image with alpha channel → Preserve transparency
+- Empty image → "Invalid image: dimensions are 0x0."
+
+
+6.2 DETECTION EDGE CASES
+
+Face Detection:
+- No faces found → Display message: "No faces detected. Add manual redaction if needed."
+- Extremely small faces (<20px) → Skip or flag: "Faces too small to reliably detect."
+- Faces at extreme angles → May miss → Allow manual addition
+- Cartoon/anime faces → Configurable setting to include/exclude
+- Reflections in mirrors → Detect but label as "reflection" (optional advanced feature)
+
+OCR:
+- No text detected → "No text found in image."
+- Low-quality text (blurry, compressed) → Flag low-confidence detections
+- Text at extreme angles → Auto-rotate if possible, else flag for review
+- Handwriting → Use specialized model or flag: "Handwriting detected. Accuracy may be lower."
+- Special characters/symbols → Handle gracefully (don't crash)
+
+PII Detection:
+- Text looks like PII but isn't → Use validation (Luhn for credit cards, SSN ranges)
+- Ambiguous patterns (is "123-45-6789" an SSN or something else?) → Flag for review
+- PII split across lines → Combine multi-line entities
+- Multiple PII types in one text block → Detect all independently
+
+
+6.3 REDACTION EDGE CASES
+
+Overlapping Detections:
+- Multiple faces overlapping → Create separate boxes, but handle rendering order
+- Face + text in same area → Apply both redactions (layered)
+- Nested bounding boxes → Allow, render in order
+
+Redaction Quality:
+- Tiny bounding box (<10px) → Minimum size enforcement
+- Box extends beyond image boundary → Crop to image edges
+- Very large box (>50% of image) → Warn user: "Large redaction area. Verify selection."
+
+Performance:
+- 100+ detections on single image → May slow down → Show progress bar
+- Batch processing 1000+ images → Implement queue with progress tracking
+- GPU not available → Fall back to CPU with notice
+
+
+6.4 EXPORT EDGE CASES
+
+File System:
+- No write permission to output folder → "Cannot save file. Choose different location."
+- Filename already exists → Prompt: Overwrite, Rename, Cancel
+- Disk space full → "Insufficient disk space to save image."
+
+Metadata:
+- Image has no metadata → Skip removal step
+- Cannot remove certain metadata fields → Warn: "Some metadata could not be removed."
+
+Format Conversion:
+- PNG → JPG (loses transparency) → Warn: "Converting to JPG will remove transparency."
+- High quality JPG → Larger file size → Show estimated file size before export
+
+
+================================================================================
+7. PERFORMANCE REQUIREMENTS
+================================================================================
+
+7.1 PROCESSING SPEED
+
+Face Detection:
+- Single 1080p image: <2 seconds
+- Batch of 50 images: <2 minutes average
+- Real-time webcam (future): 15+ FPS
+
+OCR:
+- Single page document: <5 seconds
+- Complex multi-column layout: <10 seconds
+
+PII Detection:
+- 1000 characters of text: <1 second
+- Full page extraction + PII: <3 seconds
+
+Redaction Rendering:
+- Apply 10 redactions: <500ms
+- Apply 100 redactions: <2 seconds
+
+Total Workflow (typical screenshot):
+- Load + Detect All + Render preview: <10 seconds
+
+
+7.2 MEMORY USAGE
+
+Typical Image (1920x1080):
+- Memory footprint: ~30 MB
+- With all detections loaded: ~50 MB
+
+Batch Processing (50 images):
+- Max memory: <2 GB
+- Implement streaming if needed (process one at a time)
+
+Model Loading:
+- MTCNN: ~10 MB
+- spaCy en_core_web_lg: ~800 MB (one-time download)
+- EasyOCR: ~100 MB per language model
+
+
+7.3 OPTIMIZATION STRATEGIES
+
+Multi-threading:
+- Run face detection, OCR, PII detection in parallel
+- Use ThreadPoolExecutor for batch processing
+- Ensure thread-safe UI updates (QThread signals)
+
+Caching:
+- Cache detections between sessions (optional)
+- Store as JSON alongside image file
+- Invalidate cache if image modified
+
+GPU Acceleration:
+- Use CUDA for face detection if available
+- Check: torch.cuda.is_available()
+- Graceful fallback to CPU
+
+
+================================================================================
+8. TESTING STRATEGY
+================================================================================
+
+8.1 UNIT TESTS
+
+Test Coverage Goals: >80%
+
+app/core/face_detector.py:
+- test_detect_single_face()
+- test_detect_multiple_faces()
+- test_no_faces_detected()
+- test_small_faces_filtered()
+- test_confidence_threshold()
+- test_overlapping_faces()
+
+app/core/ocr_engine.py:
+- test_extract_clear_text()
+- test_extract_blurry_text()
+- test_extract_rotated_text()
+- test_multiple_text_blocks()
+- test_no_text_in_image()
+- test_special_characters()
+
+app/core/pii_detector.py:
+- test_detect_ssn_valid()
+- test_detect_ssn_invalid_format()
+- test_detect_credit_card()
+- test_luhn_validation()
+- test_detect_email()
+- test_detect_phone_us_format()
+- test_detect_multiple_pii_types()
+- test_ner_person_names()
+- test_false_positive_filtering()
+
+app/core/redactor.py:
+- test_gaussian_blur_quality()
+- test_blackout_redaction()
+- test_pixelation()
+- test_overlapping_redactions()
+- test_edge_of_image_redaction()
+
+
+8.2 INTEGRATION TESTS
+
+End-to-End Workflows:
+- test_full_workflow_single_image()
+  1. Load test image with known PII
+  2. Run all detections
+  3. Verify correct number of detections
+  4. Apply redactions
+  5. Export and verify PII removed
+
+- test_batch_processing()
+  1. Load 10 test images
+  2. Detect all
+  3. Export all
+  4. Verify all files created
+
+- test_settings_persistence()
+  1. Change settings
+  2. Close app
+  3. Reopen app
+  4. Verify settings retained
+
+
+8.3 MANUAL TEST CASES
+
+Test Images Set:
+1. Selfie with clear face
+2. Group photo with 5+ people
+3. Screenshot of document with SSN and credit card
+4. Email screenshot with addresses and phone numbers
+5. Photo with text in background (street signs)
+6. Low-resolution blurry image
+7. Very large image (8K resolution)
+8. Image with no faces or text
+9. Handwritten note
+10. Form with mixed typed and handwritten text
+
+Test Checklist:
+□ All face detection works on test set
+□ OCR extracts text from test set
+□ All 12 PII types detected correctly
+□ False positives <2% on benign images
+□ Redactions are visually clean (no artifacts)
+□ Export preserves image quality
+□ Metadata removal verified with exiftool
+□ UI responsive during heavy processing
+□ No crashes on invalid inputs
+□ Undo/redo works correctly
+□ Keyboard shortcuts work
+
+
+8.4 PERFORMANCE BENCHMARKS
+
+Create benchmark script:
+- Load 100 test images
+- Time each processing stage
+- Log results to CSV
+
+Metrics to Track:
+- Average face detection time
+- Average OCR time
+- Average PII detection time
+- Memory usage peak
+- CPU usage during processing
+- Export time
+
+Acceptance Criteria:
+- 1080p image processed in <10 seconds
+- Batch of 50 images in <5 minutes
+- Memory usage <2 GB for batch processing
+
+
+================================================================================
+9. DEPLOYMENT & DISTRIBUTION
+================================================================================
+
+9.1 PACKAGING
+
+requirements.txt:
+```
+opencv-python==4.8.1.78
+facenet-pytorch==2.5.3
+Pillow==10.1.0
+numpy==1.24.3
+spacy==3.7.2
+easyocr==1.7.0
+PyQt6==6.6.1
+piexif==1.1.3
+tqdm==4.66.1
+```
+
+setup.py:
+```python
+from setuptools import setup, find_packages
+
+setup(
+    name="privacylens",
+    version="1.0.0",
+    packages=find_packages(),
+    install_requires=[
+        "opencv-python>=4.8",
+        "facenet-pytorch>=2.5",
+        "Pillow>=10.0",
+        "numpy>=1.24",
+        "spacy>=3.7",
+        "easyocr>=1.7",
+        "PyQt6>=6.6",
+        "piexif>=1.1",
+        "tqdm>=4.66",
+    ],
+    entry_points={
+        "console_scripts": [
+            "privacylens=app.main:main",
+        ],
+    },
+    author="Your Name",
+    description="AI-powered document and screenshot sanitizer",
+    keywords="privacy, PII, redaction, AI, computer vision",
+    python_requires=">=3.9",
+)
+```
+
+
+9.2 INSTALLATION INSTRUCTIONS
+
+For End Users:
+```bash
+# 1. Clone repository
+git clone https://github.com/yourusername/privacylens.git
+cd privacylens
+
+# 2. Create virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Download spaCy language model
+python -m spacy download en_core_web_lg
+
+# 5. Run application
+python -m app.main
+```
+
+For Developers:
+```bash
+# Install in editable mode with dev dependencies
+pip install -e ".[dev]"
+
+# Install pre-commit hooks (optional)
+pre-commit install
+```
+
+
+9.3 EXECUTABLE DISTRIBUTION (OPTIONAL)
+
+PyInstaller:
+```bash
+pip install pyinstaller
+
+# Create standalone executable
+pyinstaller --name PrivacyLens \
+            --windowed \
+            --onefile \
+            --add-data "resources:resources" \
+            --icon resources/icons/app_icon.ico \
+            app/main.py
+```
+
+Result: Single .exe (Windows) or .app (macOS) that users can run without Python
+
+
+9.4 DOCUMENTATION
+
+README.md Structure:
+```markdown
+# PrivacyLens
+
+AI-Powered Document & Screenshot Sanitizer
+
+## Features
+- Automatic face detection and blur
+- Text extraction and PII detection
+- 12+ types of sensitive information detected
+- Interactive review and manual redaction
+- Metadata removal
+
+## Installation
+[Instructions here]
+
+## Quick Start
+1. Launch PrivacyLens
+2. Open an image (Ctrl+O)
+3. Click "Detect All" (F8)
+4. Review and adjust detections
+5. Export clean image (Ctrl+E)
+
+## Screenshots
+[Include screenshots]
+
+## Supported PII Types
+- Social Security Numbers
+- Credit Cards
+- Emails
+- Phone Numbers
+- [etc.]
+
+## Technical Details
+- Built with Python, PyQt6, OpenCV
+- Uses MTCNN for face detection
+- spaCy NER for text analysis
+- EasyOCR for text extraction
+
+## License
+MIT
+
+## Contributing
+[Guidelines]
+```
+
+
+================================================================================
+10. FUTURE ENHANCEMENTS (POST-MVP)
+================================================================================
+
+10.1 ADVANCED FEATURES (PRIORITY ORDER)
+
+1. PDF Support (High Priority)
+   - Load multi-page PDFs
+   - OCR each page
+   - Edit PDFs directly (redact in-place)
+   - Export as redacted PDF
+
+2. Video Redaction (Medium Priority)
+   - Import video files (MP4, AVI)
+   - Detect faces/text per frame
+   - Apply consistent redaction across frames
+   - Export redacted video
+   - Face tracking (maintain redaction even as face moves)
+
+3. Smart Inpainting (Medium Priority)
+   - Replace redacted areas with realistic background
+   - Use generative AI (Stable Diffusion inpainting)
+   - Makes redactions less obvious
+   - Useful for photos where blur looks unnatural
+
+4. Cloud Integration (Low Priority)
+   - Auto-sanitize before upload to Google Drive/Dropbox
+   - Browser extension to detect and redact on web uploads
+   - Real-time processing via API
+
+5. Policy Templates (Low Priority)
+   - Presets: "Social Media Safe", "Professional Sharing", "Maximum Privacy"
+   - Different PII types enabled per template
+   - One-click apply
+
+6. Machine Learning Improvements
+   - Fine-tune PII detector on custom dataset
+   - Active learning: user corrections improve model
+   - Context-aware detection (don't redact actor names in movie reviews)
+
+7. Accessibility
+   - Screen reader support
+   - Keyboard-only navigation
+   - High contrast mode
+   - Text-to-speech for detected PII
+
+8. Collaboration Features
+   - Multi-user review mode
+   - Comment on detections
+   - Approval workflow
+
+
+10.2 PLATFORM EXPANSION
+
+Web Application:
+- Flask/Django backend
+- React/Vue frontend
+- Upload → Process → Download
+- No installation required
+
+Mobile App:
+- iOS and Android
+- Camera integration (capture + auto-redact)
+- Share extension (redact before posting to social media)
+
+Browser Extension:
+- Chrome/Firefox extension
+- Detect PII in web forms before submitting
+- Auto-redact screenshots
+
+Command-Line Tool:
+- Headless mode for servers
+- Batch processing via CLI
+- Integrate into CI/CD pipelines
+
+
+10.3 BUSINESS/MONETIZATION (OPTIONAL)
+
+Free Version (Current):
+- All core features
+- Open source
+- Community support
+
+Pro Version (Future):
+- PDF support
+- Video redaction
+- API access
+- Priority support
+- Commercial use license
+
+Enterprise Version:
+- On-premise deployment
+- Custom PII types
+- Integration with corporate systems
+- SSO/LDAP integration
+- Audit logs
+
+
+================================================================================
+11. APPENDIX
+================================================================================
+
+11.1 REGEX PATTERN REFERENCE
+
+SSN: r'\b(?!000|666|9\d{2})\d{3}-?(?!00)\d{2}-?(?!0000)\d{4}\b'
+Credit Card (Generic): r'\b(?:\d{4}[-\s]?){3}\d{4}\b'
+Visa: r'\b4\d{3}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'
+Mastercard: r'\b5[1-5]\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'
+Amex: r'\b3[47]\d{2}[-\s]?\d{6}[-\s]?\d{5}\b'
+Email: r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
+Phone (US): r'\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b'
+Phone (International): r'\+\d{1,3}\s?\d{1,4}\s?\d{1,4}\s?\d{1,9}'
+URL: r'https?://(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&/=]*)'
+IPv4: r'\b(?:\d{1,3}\.){3}\d{1,3}\b'
+Date (MM/DD/YYYY): r'\b\d{1,2}/\d{1,2}/\d{4}\b'
+ZIP Code: r'\b\d{5}(?:-\d{4})?\b'
+
+
+11.2 COLOR SCHEME
+
+Detection Overlays:
+- Face: #00FF00 (Green) - Safe, common
+- High-confidence PII: #FF0000 (Red) - Danger
+- Low-confidence PII: #FFFF00 (Yellow) - Warning
+- Manual redaction: #0000FF (Blue) - User-added
+- Selected: #FF00FF (Magenta) - Active selection
+
+UI Theme (Light):
+- Background: #FFFFFF
+- Sidebar: #F5F5F5
+- Text: #333333
+- Accent: #2196F3 (Blue)
+
+UI Theme (Dark):
+- Background: #1E1E1E
+- Sidebar: #2D2D2D
+- Text: #E0E0E0
+- Accent: #64B5F6 (Light Blue)
+
+
+11.3 GLOSSARY
+
+PII: Personally Identifiable Information - Data that can identify an individual
+OCR: Optical Character Recognition - Technology to extract text from images
+NER: Named Entity Recognition - NLP technique to identify entities (names, places)
+EXIF: Exchangeable Image File Format - Metadata embedded in images
+Bbox: Bounding Box - Rectangle coordinates defining a region
+Redaction: Process of obscuring or removing sensitive information
+MTCNN: Multi-task Cascaded Convolutional Networks - Face detection algorithm
+spaCy: Open-source NLP library
+Luhn Algorithm: Checksum formula for validating credit card numbers
+
+
+11.4 TROUBLESHOOTING GUIDE
+
+Issue: "ModuleNotFoundError: No module named 'torch'"
+Solution: facenet-pytorch requires PyTorch. Install: pip install torch torchvision
+
+Issue: "spaCy model 'en_core_web_lg' not found"
+Solution: Download model: python -m spacy download en_core_web_lg
+
+Issue: Face detection very slow
+Solution: Ensure GPU is available (CUDA). Check: torch.cuda.is_available()
+
+Issue: OCR not detecting text
+Solution: Check image quality. Try preprocessing (increase contrast, sharpen)
+
+Issue: Too many false positives for PII
+Solution: Adjust confidence threshold in settings. Add to whitelist.
+
+Issue: Exported image loses quality
+Solution: Increase JPEG quality in export settings (90-100)
+
+Issue: App crashes on large images
+Solution: Downscale before processing. Adjust max image size in settings.
+
+
+11.5 RESOURCES & LINKS
+
+Documentation:
+- MTCNN Paper: https://arxiv.org/abs/1604.02878
+- spaCy Docs: https://spacy.io/usage
+- EasyOCR GitHub: https://github.com/JaidedAI/EasyOCR
+- PyQt6 Docs: https://doc.qt.io/qtforpython-6/
+
+Datasets for Testing:
+- FaceScrub: http://vintage.winklerbros.net/facescrub.html
+- CelebA: http://mmlab.ie.cuhk.edu.hk/projects/CelebA.html
+- RVLCDIP (document images): https://www.cs.cmu.edu/~aharley/rvl-cdip/
+
+Compliance References:
+- GDPR: https://gdpr.eu/
+- CCPA: https://oag.ca.gov/privacy/ccpa
+
+
+================================================================================
+END OF PRD
+================================================================================
+
+This PRD is a living document. Update as requirements change or features evolve.
+
+For questions or clarifications, refer to the project GitHub Issues or contact the development team.
+
+Version History:
+- 1.0 (2026-02-16): Initial PRD for MVP release
